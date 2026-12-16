@@ -86,3 +86,38 @@ test('untrusted URL rejected before transport',async()=>{
  const c=new X402Client(),tx=mockFetch([]);
  try{for(const target of ['http://public.example/mcp','https://user:secret@example.com',url+'#fragment']) await assert.rejects(c.request('GET',target));assert.equal(tx.requests.length,0);}finally{tx.restore();}
 });
+test('non-402 response with payment-required header fails closed',async()=>{
+ for(const headerName of ['PAYMENT-REQUIRED','X-PAYMENT-REQUIRED']){
+  const c=client(),tx=mockFetch([{status:200,data:{ok:true},headers:{[headerName]:btoa(JSON.stringify(challenge())),'x-session-pass':'TOKEN','x-session-expires-in':'600'}}]);
+  try{
+   await assert.rejects(c.request('POST',url,{}),/unexpected payment-required header on HTTP 200/);
+   assert.equal(c.signatures.length,0);
+   assert.equal(c.isPassActive(url),false);
+  }finally{tx.restore();}
+ }
+});
+test('non-402 response with x402 payment-request body fails closed',async()=>{
+ const c=client(),tx=mockFetch([{status:200,data:challenge()}]);
+ try{
+  await assert.rejects(c.request('POST',url,{}),/unexpected x402 payment-request body on HTTP 200/);
+  assert.equal(c.signatures.length,0);
+ }finally{tx.restore();}
+});
+test('normal 200 JSON response without payment challenge succeeds',async()=>{
+ const c=client(),tx=mockFetch([{status:200,data:{ok:true,accepts:['application/json']}}]);
+ try{
+  const res=await c.request('GET',url);
+  assert.equal(res.status,200);
+  assert.equal(res.data.ok,true);
+  assert.equal(c.signatures.length,0);
+ }finally{tx.restore();}
+});
+test('well-known x402 discovery 200 response succeeds',async()=>{
+ const c=client(),tx=mockFetch([{status:200,data:challenge()}]);
+ try{
+  const res=await c.request('GET',origin+'/.well-known/x402');
+  assert.equal(res.status,200);
+  assert.equal(res.data.x402Version,2);
+  assert.equal(c.signatures.length,0);
+ }finally{tx.restore();}
+});
