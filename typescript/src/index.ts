@@ -216,9 +216,35 @@ export class X402Client {
       }
     }
   }
+  private isPaymentRequestBody(body: unknown): boolean {
+    if (!body || typeof body !== "object" || Array.isArray(body)) return false;
+    const record = body as Record<string, unknown>;
+    if ("x402Version" in record && Array.isArray(record.accepts)) return true;
+    return Array.isArray(record.accepts) && record.accepts.some(
+      item => Boolean(item) && typeof item === "object" && "scheme" in item && "payTo" in item && ("amount" in item || "maxAmountRequired" in item)
+    );
+  }
+  private async rejectNon402Challenge(url: string, method: string, response: Response): Promise<void> {
+    if (response.status === 402) return;
+    if (response.headers.has("payment-required") || response.headers.has("x-payment-required")) {
+      throw new Error(`unexpected payment-required header on HTTP ${response.status} response`);
+    }
+    const upperMethod = method.toUpperCase();
+    const pathname = new URL(url).pathname;
+    if ((upperMethod === "GET" || upperMethod === "HEAD") && (pathname === "/.well-known/x402" || pathname.startsWith("/.well-known/x402-"))) {
+      return;
+    }
+    const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+    if (contentType.includes("text/event-stream") || contentType.includes("application/octet-stream")) return;
+    let body: unknown;
+    try { body = await response.clone().json(); } catch { return; }
+    if (this.isPaymentRequestBody(body)) {
+      throw new Error(`unexpected x402 payment-request body on HTTP ${response.status} response`);
+    }
+  }
   private async challenge(response: Response): Promise<X402Challenge | null> {
     try {
-      const hdr = response.headers.get("payment-required");
+      const hdr = response.headers.get("payment-required") ?? response.headers.get("x-payment-required");
       const body = hdr ? JSON.parse(b64decode(hdr)) : await response.clone().json();
       return body && Array.isArray(body.accepts) ? body as X402Challenge : null;
     } catch { return null; }
@@ -228,8 +254,10 @@ export class X402Client {
   public async fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
     const original = new Request(input,init);
     const url = original.url;
+    const method = original.method.toUpperCase();
     const {headers,callerCredentials} = this.headersFor(url,original.headers);
     let response = await globalThis.fetch(new Request(original.clone(),{headers,redirect:"manual"}));
+    await this.rejectNon402Challenge(url,method,response);
     this.cachePass(url,response,callerCredentials);
     if (response.status === 402 && this.autoLease && this.signerPromise && !callerCredentials) {
       const challenge = await this.challenge(response);
@@ -239,6 +267,7 @@ export class X402Client {
         CREDENTIALS.forEach(h=>retry.delete(h));
         retry.set("payment-signature",header); retry.set("x-lease-tier",this.preferredTier);
         response = await globalThis.fetch(new Request(original.clone(),{headers:retry,redirect:"manual"}));
+        await this.rejectNon402Challenge(url,method,response);
         this.cachePass(url,response,false);
       }
     }
