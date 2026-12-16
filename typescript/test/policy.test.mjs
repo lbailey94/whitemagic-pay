@@ -112,12 +112,52 @@ test('normal 200 JSON response without payment challenge succeeds',async()=>{
   assert.equal(c.signatures.length,0);
  }finally{tx.restore();}
 });
-test('well-known x402 discovery 200 response succeeds',async()=>{
- const c=client(),tx=mockFetch([{status:200,data:challenge()}]);
+test('well-known x402 discovery GET succeeds and POST fails closed',async()=>{
+ for(const path of ['/.well-known/x402','/.well-known/x402-incentiv']){
+  const c=client(),tx=mockFetch([{status:200,data:challenge()}]);
+  try{
+   const res=await c.request('GET',origin+path);
+   assert.equal(res.status,200);
+   assert.equal(res.data.x402Version,2);
+   assert.equal(c.signatures.length,0);
+  }finally{tx.restore();}
+ }
+ const cPost=client(),txPost=mockFetch([{status:200,data:challenge()}]);
  try{
-  const res=await c.request('GET',origin+'/.well-known/x402');
-  assert.equal(res.status,200);
-  assert.equal(res.data.x402Version,2);
+  await assert.rejects(cPost.request('POST',origin+'/.well-known/x402',{}),/unexpected x402 payment-request body on HTTP 200/);
+  assert.equal(cPost.signatures.length,0);
+ }finally{txPost.restore();}
+ const cHdr=client(),txHdr=mockFetch([{status:200,data:challenge(),headers:{'payment-required':btoa(JSON.stringify(challenge()))}}]);
+ try{
+  await assert.rejects(cHdr.request('GET',origin+'/.well-known/x402'),/unexpected payment-required header on HTTP 200/);
+  assert.equal(cHdr.signatures.length,0);
+ }finally{txHdr.restore();}
+});
+test('402 retry returning 200 with payment-required header or body fails closed without caching pass',async()=>{
+ const c1=client(),tx1=mockFetch([
+  {status:402,data:challenge()},
+  {status:200,data:{ok:true},headers:{'PAYMENT-REQUIRED':btoa(JSON.stringify(challenge())),'x-session-pass':'TOKEN','x-session-expires-in':'600'}}
+ ]);
+ try{
+  await assert.rejects(c1.request('POST',url,{}),/unexpected payment-required header on HTTP 200/);
+  assert.equal(c1.signatures.length,1);
+  assert.equal(c1.isPassActive(url),false);
+ }finally{tx1.restore();}
+ const c2=client(),tx2=mockFetch([
+  {status:402,data:challenge()},
+  {status:200,data:challenge(),headers:{'x-session-pass':'TOKEN','x-session-expires-in':'600'}}
+ ]);
+ try{
+  await assert.rejects(c2.request('POST',url,{}),/unexpected x402 payment-request body on HTTP 200/);
+  assert.equal(c2.signatures.length,1);
+  assert.equal(c2.isPassActive(url),false);
+ }finally{tx2.restore();}
+});
+test('200 carrying x402 v1 maxAmountRequired payment-request body fails closed',async()=>{
+ const v1Body={accepts:[{scheme:'exact',network:'eip155:8453',asset,payTo,maxAmountRequired:'10000'}]};
+ const c=client(),tx=mockFetch([{status:200,data:v1Body}]);
+ try{
+  await assert.rejects(c.request('POST',url,{}),/unexpected x402 payment-request body on HTTP 200/);
   assert.equal(c.signatures.length,0);
  }finally{tx.restore();}
 });
