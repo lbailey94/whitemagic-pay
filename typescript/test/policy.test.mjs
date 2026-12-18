@@ -161,3 +161,36 @@ test('200 carrying x402 v1 maxAmountRequired payment-request body fails closed',
   assert.equal(c.signatures.length,0);
  }finally{tx.restore();}
 });
+test('validBefore clamps maxTimeoutSeconds to 600 and defaults safely when missing or invalid',async()=>{
+ const now=1_700_000_000;
+ const originalNow=Date.now;
+ Date.now=()=>now*1000;
+ try{
+  const cases=[
+   [{maxTimeoutSeconds:60},60],
+   [{maxTimeoutSeconds:600},600],
+   [{maxTimeoutSeconds:900},600],
+   [{},600],
+   [{maxTimeoutSeconds:undefined},600],
+   [{maxTimeoutSeconds:null},600],
+   [{maxTimeoutSeconds:0},600],
+   [{maxTimeoutSeconds:-15},600],
+   [{maxTimeoutSeconds:Number.NaN},600],
+   [{maxTimeoutSeconds:Number.POSITIVE_INFINITY},600],
+   [{maxTimeoutSeconds:60.5},600],
+   [{maxTimeoutSeconds:'60'},600],
+   [{maxTimeoutSeconds:true},600],
+   [{maxTimeoutSeconds:{}},600],
+  ];
+  for(const [changes,expectedDelta] of cases){
+   const c=client();
+   const {payment}=await c.createPaymentPayload(challenge(changes),undefined,url);
+   const expectedValidBefore=now+expectedDelta;
+   assert.equal(payment.payload.authorization.validAfter,String(now-60));
+   assert.equal(payment.payload.authorization.validBefore,String(expectedValidBefore));
+   assert.equal(c.signatures[0].message.validBefore,BigInt(expectedValidBefore));
+  }
+ }finally{
+  Date.now=originalNow;
+ }
+});
