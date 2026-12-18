@@ -32,6 +32,15 @@ EIP3009_TYPES = {"TransferWithAuthorization": [
     {"name": "validBefore", "type": "uint256"}, {"name": "nonce", "type": "bytes32"},
 ]}
 CREDENTIAL_HEADERS = frozenset(("authorization", "x-session-pass", "payment-signature"))
+DEFAULT_VALID_BEFORE_SECONDS = 600
+
+
+def _valid_before_seconds(offer: dict[str, Any]) -> int:
+    """Return offer maxTimeoutSeconds clamped to 600s, defaulting safely to 600s."""
+    raw = offer.get("maxTimeoutSeconds")
+    if type(raw) is int and raw > 0:
+        return min(DEFAULT_VALID_BEFORE_SECONDS, raw)
+    return DEFAULT_VALID_BEFORE_SECONDS
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -154,8 +163,9 @@ class X402Client:
             amount, grant_index, req = self._select_offer(challenge, request_url, tier or self.preferred_tier)
             self._spent[grant_index] += amount
             now = int(time.time())
+            valid_before = now + _valid_before_seconds(req)
             auth = {"from": self.account.address, "to": req["payTo"], "value": amount,
-                    "validAfter": now - 60, "validBefore": now + 600, "nonce": "0x" + secrets.token_hex(32)}
+                    "validAfter": now - 60, "validBefore": valid_before, "nonce": "0x" + secrets.token_hex(32)}
             extra = req.get("extra", {})
             domain = {"name": extra.get("name", "USD Coin"), "version": extra.get("version", "2"),
                       "chainId": CHAIN_MAP[req["network"]], "verifyingContract": req["asset"]}

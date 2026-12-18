@@ -176,3 +176,29 @@ class PolicyTests(unittest.TestCase):
         c.notarize_context(context_digest="sha256:fixture",prompt_hash="sha256:fixture",action="fixture",model="fixture")
         payload=json.loads(c._opener.requests[0].data)
         self.assertEqual(set(payload),{"context_digest","prompt_hash","action","model"})
+
+    def test_valid_before_clamps_max_timeout_seconds(self):
+        cases = [
+            ({"maxTimeoutSeconds": 60}, 60),
+            ({"maxTimeoutSeconds": 600}, 600),
+            ({"maxTimeoutSeconds": 900}, 600),
+            ({}, 600),
+            ({"maxTimeoutSeconds": None}, 600),
+            ({"maxTimeoutSeconds": 0}, 600),
+            ({"maxTimeoutSeconds": -15}, 600),
+            ({"maxTimeoutSeconds": True}, 600),
+            ({"maxTimeoutSeconds": False}, 600),
+            ({"maxTimeoutSeconds": 60.5}, 600),
+            ({"maxTimeoutSeconds": "60"}, 600),
+            ({"maxTimeoutSeconds": {}}, 600),
+        ]
+        now = 1_700_000_000
+        with patch.object(module.time, "time", return_value=float(now)):
+            for changes, expected_delta in cases:
+                with self.subTest(changes=changes):
+                    c = client()
+                    p, _ = c.create_payment_payload(challenge(**changes), request_url=URL)
+                    auth = p["payload"]["authorization"]
+                    self.assertEqual(auth["validAfter"], str(now - 60))
+                    self.assertEqual(auth["validBefore"], str(now + expected_delta))
+                    self.assertEqual(c.signatures[0]["full_message"]["message"]["validBefore"], now + expected_delta)

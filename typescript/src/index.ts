@@ -17,6 +17,7 @@ export interface X402Accept {
   asset: string;
   amount: string | number;
   payTo: string;
+  maxTimeoutSeconds?: number;
   extra?: { name?: string; version?: string };
 }
 export interface X402Challenge {
@@ -48,6 +49,13 @@ const CHAIN_MAP: Record<string, number> = {
 };
 export const TIER_PRICES: Record<Tier, number> = { call: 1000, task: 10000, swarm: 50000, day: 500000 };
 const CREDENTIALS = ["authorization", "x-session-pass", "payment-signature"];
+const DEFAULT_VALID_BEFORE_SECONDS = 600;
+function validBeforeSeconds(offer: X402Accept): number {
+  const raw = offer.maxTimeoutSeconds;
+  return typeof raw === "number" && Number.isSafeInteger(raw) && raw > 0
+    ? Math.min(DEFAULT_VALID_BEFORE_SECONDS, raw)
+    : DEFAULT_VALID_BEFORE_SECONDS;
+}
 const EIP3009_TYPES = { TransferWithAuthorization: [
   {name:"from", type:"address"}, {name:"to", type:"address"}, {name:"value", type:"uint256"},
   {name:"validAfter", type:"uint256"}, {name:"validBefore", type:"uint256"}, {name:"nonce", type:"bytes32"},
@@ -183,7 +191,8 @@ export class X402Client {
     // Reserve synchronously before signer await, including ambiguous signer failures.
     this.spent[index] += amount;
     const now = Math.floor(Date.now()/1000), extra = req.extra ?? {};
-    const authorization = {from:signer.address,to:req.payTo,value:amount,validAfter:BigInt(now-60),validBefore:BigInt(now+600),nonce:randomNonce()};
+    const validBefore = now + validBeforeSeconds(req);
+    const authorization = {from:signer.address,to:req.payTo,value:amount,validAfter:BigInt(now-60),validBefore:BigInt(validBefore),nonce:randomNonce()};
     const domain = {name:extra.name ?? "USD Coin",version:extra.version ?? "2",chainId:CHAIN_MAP[req.network],verifyingContract:req.asset};
     const signature = await signer.signTypedData({domain,types:EIP3009_TYPES,primaryType:"TransferWithAuthorization",message:authorization});
     const payment = {x402Version:challenge.x402Version,resource:challenge.resource,accepted:req,
