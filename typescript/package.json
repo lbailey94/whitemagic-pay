@@ -33,7 +33,8 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/lbailey94/whitemagic-pay.git"
+    "url": "git+https://github.com/lbailey94/whitemagic-pay.git",
+    "directory": "typescript"
   },
   "homepage": "https://www.whitemagic.dev/hosted",
   "peerDependencies": {
