@@ -113,7 +113,7 @@ test('normal 200 JSON response without payment challenge succeeds',async()=>{
  }finally{tx.restore();}
 });
 test('well-known x402 discovery GET succeeds and POST fails closed',async()=>{
- for(const path of ['/.well-known/x402','/.well-known/x402-incentiv']){
+ for(const path of ['/.well-known/x402','/.well-known/x402.json','/.well-known/pricing','/.well-known/x402-incentiv']){
   const c=client(),tx=mockFetch([{status:200,data:challenge()}]);
   try{
    const res=await c.request('GET',origin+path);
@@ -192,5 +192,18 @@ test('validBefore clamps maxTimeoutSeconds to 600 and defaults safely when missi
   }
  }finally{
   Date.now=originalNow;
+ }
+});
+test('incentiv chain eip155:24101 and schemes incentiv-eoa-tx / incentiv-userop are accepted under grant',async()=>{
+ for(const scheme of ['incentiv-eoa-tx','incentiv-userop']){
+  const incentivGrant={origin,network:'eip155:24101',asset,payTo,allowedAmounts:['2000'],maxTotalAmount:'4000'};
+  const c=new X402Client({preferredTier:'call',spendGrants:[incentivGrant]});
+  c.signatures=[];
+  c.signerPromise=Promise.resolve({address:'0x'+'3'.repeat(40),signTypedData:async args=>{c.signatures.push(args);return '0x'+'00'.repeat(65);}});
+  const ch={x402Version:2,resource:{url},accepts:[{scheme,network:'eip155:24101',asset,payTo,amount:'2000',maxTimeoutSeconds:120}]};
+  const {payment}=await c.createPaymentPayload(ch,'call',url);
+  assert.equal(payment.accepted.scheme,scheme);
+  assert.equal(payment.accepted.network,'eip155:24101');
+  assert.equal(c.signatures[0].domain.chainId,24101);
  }
 });
