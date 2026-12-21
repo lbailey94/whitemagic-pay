@@ -1,0 +1,15 @@
+{
+  "environment": "example-staging-only",
+  "resource_label": "incentiv-partner-api",
+  "upstream_url": "https://staging-partner.incentiv.example/v1/execute",
+  "price_usd": "0.005",
+  "mpp_session_price_usd": "0.0020",
+  "recipient_address": "0x000000000000000000000000000000000000dEaD",
+  "stripe_account": "acct_EXAMPLE_STAGING_INCENTIV",
+  "relay_fee_pct": "0.005",
+  "relay_fee_flat_usd": "0.0005",
+  "max_timeout_seconds": 300,
+  "bazaar_schema": {
+    "description": "Partner HTTP/MCP endpoint fronted by dual-rail x402 v2 + Stripe MPP delivery receipts (example staging config)."
+  }
+}

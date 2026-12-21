@@ -1,0 +1,15 @@
+{
+  "environment": "example-staging-only",
+  "resource_label": "predge-erc8004-partner-api",
+  "upstream_url": "https://staging-partner.predge.example/v1/validate",
+  "price_usd": "0.005",
+  "mpp_session_price_usd": "0.0025",
+  "recipient_address": "0x000000000000000000000000000000000000dEaD",
+  "stripe_account": "acct_EXAMPLE_STAGING_PREDGE",
+  "relay_fee_pct": "0.005",
+  "relay_fee_flat_usd": "0.0005",
+  "max_timeout_seconds": 300,
+  "bazaar_schema": {
+    "description": "Cryptographic receipt verification and ERC-8004 validation relay (example staging config)."
+  }
+}
