@@ -24,7 +24,8 @@ except ImportError:
     ETH_ACCOUNT_AVAILABLE = False
 
 CHAIN_MAP = {"eip155:8453": 8453, "eip155:42161": 42161, "eip155:137": 137,
-             "eip155:84532": 84532, "eip155:1": 1}
+             "eip155:84532": 84532, "eip155:1": 1, "eip155:24101": 24101}
+SUPPORTED_SCHEMES = frozenset(("exact", "incentiv-eoa-tx", "incentiv-userop"))
 TIER_PRICES = {"call": (1000, 2000), "task": (10000,), "swarm": (50000,), "day": (500000,)}
 EIP3009_TYPES = {"TransferWithAuthorization": [
     {"name": "from", "type": "address"}, {"name": "to", "type": "address"},
@@ -127,7 +128,7 @@ class X402Client:
                 raise ValueError("invalid offer")
             amount = atomic_amount(offer.get("amount"))
             network = offer.get("network")
-            if network not in CHAIN_MAP or offer.get("scheme") != "exact":
+            if network not in CHAIN_MAP or offer.get("scheme") not in SUPPORTED_SCHEMES:
                 continue
             asset, pay_to = address(offer.get("asset")), address(offer.get("payTo"))
             extra = offer.get("extra", {})

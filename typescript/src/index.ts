@@ -45,8 +45,9 @@ export interface NotarizeInput {
 }
 const CHAIN_MAP: Record<string, number> = {
   "eip155:8453": 8453, "eip155:42161": 42161, "eip155:137": 137,
-  "eip155:84532": 84532, "eip155:1": 1,
+  "eip155:84532": 84532, "eip155:1": 1, "eip155:24101": 24101,
 };
+const SUPPORTED_SCHEMES = new Set(["exact", "incentiv-eoa-tx", "incentiv-userop"]);
 export const TIER_PRICES: Record<Tier, number> = { call: 1000, task: 10000, swarm: 50000, day: 500000 };
 const CREDENTIALS = ["authorization", "x-session-pass", "payment-signature"];
 const DEFAULT_VALID_BEFORE_SECONDS = 600;
@@ -161,7 +162,7 @@ export class X402Client {
     for (const req of challenge.accepts) {
       if (!req || typeof req !== "object") throw new Error("invalid offer");
       const amount = atomicAmount(req.amount);
-      if (!Object.hasOwn(CHAIN_MAP, req.network) || req.scheme !== "exact") continue;
+      if (!Object.hasOwn(CHAIN_MAP, req.network) || !SUPPORTED_SCHEMES.has(req.scheme)) continue;
       const asset = address(req.asset), payTo = address(req.payTo);
       if (req.extra !== undefined && (req.extra === null || typeof req.extra !== "object" || Array.isArray(req.extra))) {
         throw new Error("invalid token domain");
@@ -240,7 +241,12 @@ export class X402Client {
     }
     const upperMethod = method.toUpperCase();
     const pathname = new URL(url).pathname;
-    if ((upperMethod === "GET" || upperMethod === "HEAD") && (pathname === "/.well-known/x402" || pathname.startsWith("/.well-known/x402-"))) {
+    if ((upperMethod === "GET" || upperMethod === "HEAD") && (
+      pathname === "/.well-known/x402" ||
+      pathname === "/.well-known/x402.json" ||
+      pathname === "/.well-known/pricing" ||
+      pathname.startsWith("/.well-known/x402-")
+    )) {
       return;
     }
     const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";

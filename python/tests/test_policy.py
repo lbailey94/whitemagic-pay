@@ -202,3 +202,30 @@ class PolicyTests(unittest.TestCase):
                     self.assertEqual(auth["validAfter"], str(now - 60))
                     self.assertEqual(auth["validBefore"], str(now + expected_delta))
                     self.assertEqual(c.signatures[0]["full_message"]["message"]["validBefore"], now + expected_delta)
+
+    def test_incentiv_chain_and_schemes_accepted_under_grant(self):
+        for scheme in ("incentiv-eoa-tx", "incentiv-userop"):
+            with self.subTest(scheme=scheme):
+                grant = SpendGrant(ORIGIN, "eip155:24101", ASSET, PAYEE, ("2000",), "4000")
+                c = X402Client(preferred_tier="call", spend_grants=[grant])
+                c.signatures = []
+                c.account = SimpleNamespace(
+                    address="0x" + "3" * 40,
+                    sign_message=lambda msg, _c=c: (_c.signatures.append(msg), SimpleNamespace(signature=bytes(65)))[1],
+                )
+                ch = {
+                    "x402Version": 2,
+                    "resource": {"url": URL},
+                    "accepts": [{
+                        "scheme": scheme,
+                        "network": "eip155:24101",
+                        "asset": ASSET,
+                        "payTo": PAYEE,
+                        "amount": "2000",
+                        "maxTimeoutSeconds": 120,
+                    }],
+                }
+                payment, _ = c.create_payment_payload(ch, tier="call", request_url=URL)
+                self.assertEqual(payment["accepted"]["scheme"], scheme)
+                self.assertEqual(payment["accepted"]["network"], "eip155:24101")
+                self.assertEqual(c.signatures[0]["full_message"]["domain"]["chainId"], 24101)
