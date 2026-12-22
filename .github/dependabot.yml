@@ -3,8 +3,9 @@ updates:
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 3
     labels:
       - dependencies
@@ -20,8 +21,10 @@ updates:
   - package-ecosystem: npm
     directory: "/typescript"
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
     open-pull-requests-limit: 3
     labels:
       - dependencies
@@ -37,8 +40,10 @@ updates:
   - package-ecosystem: pip
     directory: "/python"
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
     open-pull-requests-limit: 2
     labels:
       - dependencies
