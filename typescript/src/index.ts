@@ -86,8 +86,17 @@ function address(value: unknown): string {
   if (typeof value !== "string" || !/^0x[0-9a-fA-F]{40}$/.test(value)) throw new Error("explicit EVM address required");
   return value.toLowerCase();
 }
-function b64encode(text: string): string { return btoa(text); }
-function b64decode(text: string): string { return atob(text); }
+function b64encode(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+function b64decode(text: string): string {
+  const bin = atob(text);
+  const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
 function randomNonce(): string {
   if (!globalThis.crypto?.getRandomValues) throw new Error("secure randomness is required for payment authorizations");
   return "0x" + Array.from(crypto.getRandomValues(new Uint8Array(32)), b=>b.toString(16).padStart(2,"0")).join("");
