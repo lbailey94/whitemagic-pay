@@ -15,7 +15,8 @@ export interface X402Accept {
   scheme: string;
   network: string;
   asset: string;
-  amount: string | number;
+  amount?: string | number;
+  maxAmountRequired?: string | number;
   payTo: string;
   maxTimeoutSeconds?: number;
   extra?: { name?: string; version?: string };
@@ -161,7 +162,7 @@ export class X402Client {
     const eligible: {req: X402Accept; amount: bigint; index: number}[] = [];
     for (const req of challenge.accepts) {
       if (!req || typeof req !== "object") throw new Error("invalid offer");
-      const amount = atomicAmount(req.amount);
+      const amount = atomicAmount(req.amount ?? req.maxAmountRequired);
       if (!Object.hasOwn(CHAIN_MAP, req.network) || !SUPPORTED_SCHEMES.has(req.scheme)) continue;
       const asset = address(req.asset), payTo = address(req.payTo);
       if (req.extra !== undefined && (req.extra === null || typeof req.extra !== "object" || Array.isArray(req.extra))) {
@@ -171,7 +172,7 @@ export class X402Client {
       const name = extra.name ?? "USD Coin", version = extra.version ?? "2";
       if (typeof name !== "string" || typeof version !== "string") throw new Error("invalid token domain");
       if (this.preferredNetwork && req.network !== this.preferredNetwork) continue;
-      if (amount !== BigInt(TIER_PRICES[tier]) && !(tier === "call" && amount === 2000n)) continue;
+      if (amount !== BigInt(TIER_PRICES[tier]) && !(tier === "call" && (amount === 2000n || amount === 5000n))) continue;
       this.grants.forEach((g,index)=> {
         if (g.origin === requested.origin && g.network === req.network && g.asset === asset && g.payTo === payTo &&
             g.name === name && g.version === version && g.allowed.includes(amount) && this.spent[index]+amount <= g.max) {
@@ -202,9 +203,16 @@ export class X402Client {
     return {payment,header:b64encode(JSON.stringify(payment))};
   }
 
+  private targetsIncentiv(origin: string): boolean {
+    if (this.preferredNetwork) return this.preferredNetwork === "eip155:24101";
+    const originGrants = this.grants.filter(g => g.origin === origin);
+    return originGrants.length > 0 && originGrants.every(g => g.network === "eip155:24101");
+  }
+
   private headersFor(url: string, input?: HeadersInit) {
     const origin = resourceUrl(url).origin, headers = new Headers(input);
     if (!headers.has("content-type")) headers.set("content-type","application/json");
+    if (this.targetsIncentiv(origin) && !headers.has("x-wm-network")) headers.set("x-wm-network","incentiv");
     const callerCredentials = CREDENTIALS.some(h=>headers.has(h));
     if (this.autoLease && !callerCredentials) {
       if (this.isPassActive(url)) {

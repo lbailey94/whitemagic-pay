@@ -207,3 +207,48 @@ test('incentiv chain eip155:24101 and schemes incentiv-eoa-tx / incentiv-userop 
   assert.equal(c.signatures[0].domain.chainId,24101);
  }
 });
+test('split-price 402 selects Incentiv 2000 with X-WM-Network: incentiv and Base 5000 without it',async()=>{
+ const mixedChallenge={
+  x402Version:2,
+  resource:{url},
+  accepts:[
+   {scheme:'exact',network:'eip155:8453',asset,payTo,amount:'5000'},
+   {scheme:'incentiv-eoa-tx',network:'eip155:24101',asset,payTo,amount:'2000'},
+  ],
+ };
+ const incentivGrant={origin,network:'eip155:24101',asset,payTo,allowedAmounts:['2000'],maxTotalAmount:'2000'};
+ const cInc=client({preferredTier:'call',spendGrants:[incentivGrant]});
+ const txInc=mockFetch([{status:402,data:mixedChallenge},{status:200,data:{ok:true}}]);
+ try{
+  const res=await cInc.request('POST',url,{});
+  assert.equal(res.status,200);
+  assert.equal(txInc.requests[0].headers.get('x-wm-network'),'incentiv');
+  assert.equal(txInc.requests[1].headers.get('x-wm-network'),'incentiv');
+  assert.equal(cInc.signatures.length,1);
+  assert.equal(cInc.signatures[0].domain.chainId,24101);
+  assert.equal(cInc.signatures[0].message.value,2000n);
+ }finally{txInc.restore();}
+
+ const baseGrant={origin,network:'eip155:8453',asset,payTo,allowedAmounts:['5000'],maxTotalAmount:'5000'};
+ const cBase=client({preferredTier:'call',spendGrants:[baseGrant]});
+ const txBase=mockFetch([{status:402,data:mixedChallenge},{status:200,data:{ok:true}}]);
+ try{
+  const res=await cBase.request('POST',url,{});
+  assert.equal(res.status,200);
+  assert.equal(txBase.requests[0].headers.get('x-wm-network'),null);
+  assert.equal(txBase.requests[1].headers.get('x-wm-network'),null);
+  assert.equal(cBase.signatures.length,1);
+  assert.equal(cBase.signatures[0].domain.chainId,8453);
+  assert.equal(cBase.signatures[0].message.value,5000n);
+ }finally{txBase.restore();}
+});
+test('preferredNetwork eip155:24101 injects X-WM-Network: incentiv and preserves caller header',async()=>{
+ const c=client({preferredNetwork:'eip155:24101',spendGrants:[]});
+ const tx=mockFetch([{status:200,data:{ok:true}},{status:200,data:{ok:true}}]);
+ try{
+  await c.request('GET',url);
+  await c.request('GET',url,undefined,{'X-WM-Network':'custom'});
+  assert.equal(tx.requests[0].headers.get('x-wm-network'),'incentiv');
+  assert.equal(tx.requests[1].headers.get('x-wm-network'),'custom');
+ }finally{tx.restore();}
+});

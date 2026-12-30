@@ -229,3 +229,46 @@ class PolicyTests(unittest.TestCase):
                 self.assertEqual(payment["accepted"]["scheme"], scheme)
                 self.assertEqual(payment["accepted"]["network"], "eip155:24101")
                 self.assertEqual(c.signatures[0]["full_message"]["domain"]["chainId"], 24101)
+
+    def test_split_price_402_and_incentiv_header_injection(self):
+        mixed_challenge = {
+            "x402Version": 2,
+            "resource": {"url": URL},
+            "accepts": [
+                {"scheme": "exact", "network": "eip155:8453", "asset": ASSET, "payTo": PAYEE, "amount": "5000"},
+                {"scheme": "incentiv-eoa-tx", "network": "eip155:24101", "asset": ASSET, "payTo": PAYEE, "amount": "2000"},
+            ],
+        }
+        inc_grant = SpendGrant(ORIGIN, "eip155:24101", ASSET, PAYEE, ("2000",), "2000")
+        c_inc = client(grants=False, preferred_tier="call")
+        c_inc._grants = (inc_grant,)
+        c_inc._spent = [0]
+        c_inc._opener = Transport(Reply(402, mixed_challenge), Reply(200, {"ok": True}))
+        status, _, _ = c_inc.request("POST", URL, {})
+        self.assertEqual(status, 200)
+        self.assertEqual(dict(c_inc._opener.requests[0].header_items()).get("X-wm-network"), "incentiv")
+        self.assertEqual(dict(c_inc._opener.requests[1].header_items()).get("X-wm-network"), "incentiv")
+        self.assertEqual(len(c_inc.signatures), 1)
+        self.assertEqual(c_inc.signatures[0]["full_message"]["domain"]["chainId"], 24101)
+        self.assertEqual(c_inc.signatures[0]["full_message"]["message"]["value"], 2000)
+
+        base_grant = SpendGrant(ORIGIN, "eip155:8453", ASSET, PAYEE, ("5000",), "5000")
+        c_base = client(grants=False, preferred_tier="call")
+        c_base._grants = (base_grant,)
+        c_base._spent = [0]
+        c_base._opener = Transport(Reply(402, mixed_challenge), Reply(200, {"ok": True}))
+        status_b, _, _ = c_base.request("POST", URL, {})
+        self.assertEqual(status_b, 200)
+        self.assertNotIn("X-wm-network", dict(c_base._opener.requests[0].header_items()))
+        self.assertNotIn("X-wm-network", dict(c_base._opener.requests[1].header_items()))
+        self.assertEqual(len(c_base.signatures), 1)
+        self.assertEqual(c_base.signatures[0]["full_message"]["domain"]["chainId"], 8453)
+        self.assertEqual(c_base.signatures[0]["full_message"]["message"]["value"], 5000)
+
+    def test_preferred_network_incentiv_header_and_caller_override(self):
+        c = client(grants=False, preferred_network="eip155:24101")
+        c._opener = Transport(Reply(200, {"ok": True}), Reply(200, {"ok": True}))
+        c.request("GET", URL)
+        c.request("GET", URL, headers={"X-WM-Network": "custom"})
+        self.assertEqual(dict(c._opener.requests[0].header_items()).get("X-wm-network"), "incentiv")
+        self.assertEqual(dict(c._opener.requests[1].header_items()).get("X-wm-network"), "custom")

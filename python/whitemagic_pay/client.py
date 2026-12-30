@@ -26,7 +26,7 @@ except ImportError:
 CHAIN_MAP = {"eip155:8453": 8453, "eip155:42161": 42161, "eip155:137": 137,
              "eip155:84532": 84532, "eip155:1": 1, "eip155:24101": 24101}
 SUPPORTED_SCHEMES = frozenset(("exact", "incentiv-eoa-tx", "incentiv-userop"))
-TIER_PRICES = {"call": (1000, 2000), "task": (10000,), "swarm": (50000,), "day": (500000,)}
+TIER_PRICES = {"call": (1000, 2000, 5000), "task": (10000,), "swarm": (50000,), "day": (500000,)}
 EIP3009_TYPES = {"TransferWithAuthorization": [
     {"name": "from", "type": "address"}, {"name": "to", "type": "address"},
     {"name": "value", "type": "uint256"}, {"name": "validAfter", "type": "uint256"},
@@ -126,7 +126,8 @@ class X402Client:
         for offer in offers:
             if not isinstance(offer, dict):
                 raise ValueError("invalid offer")
-            amount = atomic_amount(offer.get("amount"))
+            raw_amount = offer.get("amount") if offer.get("amount") is not None else offer.get("maxAmountRequired")
+            amount = atomic_amount(raw_amount)
             network = offer.get("network")
             if network not in CHAIN_MAP or offer.get("scheme") not in SUPPORTED_SCHEMES:
                 continue
@@ -196,10 +197,18 @@ class X402Client:
             data = {"raw": raw.decode(errors="replace")}
         return status, data, response_headers
 
+    def _targets_incentiv(self, origin: str) -> bool:
+        if self.preferred_network:
+            return self.preferred_network == "eip155:24101"
+        origin_grants = [g for g in self._grants if g.origin == origin]
+        return bool(origin_grants) and all(g.network == "eip155:24101" for g in origin_grants)
+
     def request(self, method, url, data=None, headers=None, timeout=30):
         scope = origin_of(url)
         request_headers = {k.lower(): v for k, v in (headers or {}).items()}
         request_headers.setdefault("content-type", "application/json")
+        if self._targets_incentiv(scope):
+            request_headers.setdefault("x-wm-network", "incentiv")
         caller_credentials = bool(CREDENTIAL_HEADERS.intersection(request_headers))
         if self.auto_lease and not caller_credentials:
             if self.is_pass_active(url):
